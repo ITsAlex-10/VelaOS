@@ -1,9 +1,10 @@
 import React from 'react';
 import { Calendar, CheckCircle2, AlertCircle } from 'lucide-react';
-import { Modal, Select, Input, Button } from './UI';
+import { Modal, Select, Button } from './UI';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 import { useBackgroundAction } from '../contexts/BackgroundActionContext';
 import { HostingerLinksSelector, useAvailableHostingerLinks } from './HostingerPrepSelector';
+import { MeetingCalendarScheduler } from './MeetingCalendarScheduler';
 
 export type EntityCollection = 'clients' | 'prospects' | 'leads';
 
@@ -34,6 +35,7 @@ interface ScheduleMeetingModalProps {
   confirmLabel?: string;
   initialEntity?: { collection: EntityCollection; id: string };
   initialProjectId?: string;
+  initialDate?: string;
 }
 
 const getDefaultMeetingDate = () => {
@@ -57,6 +59,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
   confirmLabel = 'Confirmar e Sincronizar',
   initialEntity,
   initialProjectId,
+  initialDate,
 }) => {
   const { clients, prospects, leads, scheduleMeet, updateClient, updateProspect, updateLead } = useWorkspace();
   const { runBackgroundAction } = useBackgroundAction();
@@ -200,7 +203,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
   React.useEffect(() => {
     if (!isOpen) return;
 
-    setMeetingDate(getDefaultMeetingDate());
+    setMeetingDate(initialDate || getDefaultMeetingDate());
     setSelectedHostingerIds([]);
 
     if (initialEntity) {
@@ -224,7 +227,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
 
     setSelectedEntityKey('');
     setSelectedProjectId('');
-  }, [isOpen, initialEntity?.collection, initialEntity?.id, initialProjectId]);
+  }, [isOpen, initialEntity?.collection, initialEntity?.id, initialProjectId, initialDate]);
 
   const selectedEntity = React.useMemo(
     () => allEntities.find((e) => e.key === selectedEntityKey) || null,
@@ -316,7 +319,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
       onClose={onClose}
       title={title}
       subtitle={subtitle}
-      size="md"
+      size="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <Select
@@ -416,12 +419,10 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
           </div>
         )}
 
-        <Input
+        <MeetingCalendarScheduler
           label="Data e Hora"
-          type="datetime-local"
           value={meetingDate}
-          onChange={(e) => setMeetingDate(e.target.value)}
-          icon={<Calendar size={15} />}
+          onChange={setMeetingDate}
           required
         />
 

@@ -39,6 +39,7 @@ import {
 } from '../components/ServicePlatformsSection';
 import { PaidTrafficPlatform, SocialMediaPlatform, WebsiteProjectLinks } from '../types';
 import { HostingerLinksSelector, useAvailableHostingerLinks } from '../components/HostingerPrepSelector';
+import { MeetingCalendarScheduler } from '../components/MeetingCalendarScheduler';
 
 interface LeadsPageProps {
   onLeadClick: (lead: any) => void;
@@ -1325,7 +1326,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({
             : 'Agendar Reunião · Passar a Prospect'
         }
         subtitle={leadToQualify?.name}
-        size="md"
+        size={qualifyStep === 'schedule' ? '2xl' : 'md'}
       >
         {leadToQualify && qualifyStep === 'choose' && (
           <div className="space-y-5">
@@ -1418,12 +1419,10 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({
               </div>
             </div>
 
-            <Input
+            <MeetingCalendarScheduler
               label="Data e Hora da Reunião"
-              type="datetime-local"
               value={qualifyMeetingDate}
-              onChange={(e) => setQualifyMeetingDate(e.target.value)}
-              icon={<Calendar size={15} />}
+              onChange={setQualifyMeetingDate}
               required
             />
 

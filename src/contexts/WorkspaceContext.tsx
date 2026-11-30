@@ -38,6 +38,7 @@ interface WorkspaceContextType {
   prospects: any[];
   proposals: Proposal[];
   meetings: Meeting[];
+  primaryCalendarEvents: Meeting[];
   activities: Activity[];
   refreshStatus: () => Promise<void>;
   setToken: (token: string | null) => void;
@@ -97,6 +98,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isClientsLoaded, setIsClientsLoaded] = useState(false);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [primaryCalendarEvents, setPrimaryCalendarEvents] = useState<Meeting[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
 
   const [sessionMode, setSessionMode] = useState<'DEMO_USER' | 'GUEST_TOKEN' | null>(() => {
@@ -545,39 +547,57 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         timeMin: thirtyDaysAgo.toISOString()
       }, calId);
       if (res.items) {
-        const mappedMeetings: Meeting[] = res.items
-          .filter((event: any) => {
-            // Exclude all-day events like holidays/birthdays that lack a specific start time
-            if (!event.start?.dateTime) return false;
-            
-            // Exclude generic holiday, birthday or personal auto-reminders
-            const summary = (event.summary || '').toLowerCase();
-            if (
-              summary.includes('aniversário') || 
-              summary.includes('aniversario') || 
-              summary.includes('birthday') ||
-              summary.includes('feliz')
-            ) {
-              return false;
-            }
-            return true;
-          })
-          .map((event: any) => ({
-            id: event.id,
-            clientName: event.summary || 'Reunião Externa',
-            date: new Date(event.start.dateTime || event.start.date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }),
-            time: new Date(event.start.dateTime || event.start.date).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
-            rawDate: event.start.dateTime || event.start.date,
-            type: 'Check-in', 
-            link: event.hangoutLink,
-            hostingerLinks: parseHostingerLinksFromEvent(event)
-          }));
-        
-        // Sort by date descending (most recent first)
+        const mapCalendarEvents = (items: any[], source: 'vela' | 'google'): Meeting[] =>
+          items
+            .filter((event: any) => {
+              if (!event.start?.dateTime) return false;
+              const summary = (event.summary || '').toLowerCase();
+              if (
+                summary.includes('aniversário') ||
+                summary.includes('aniversario') ||
+                summary.includes('birthday') ||
+                summary.includes('feliz')
+              ) {
+                return false;
+              }
+              return true;
+            })
+            .map((event: any) => ({
+              id: event.id,
+              clientName: event.summary || 'Reunião Externa',
+              date: new Date(event.start.dateTime || event.start.date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }),
+              time: new Date(event.start.dateTime || event.start.date).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+              rawDate: event.start.dateTime || event.start.date,
+              rawEndDate: event.end?.dateTime || event.end?.date,
+              calendarSource: source,
+              type: 'Check-in' as const,
+              link: event.hangoutLink,
+              hostingerLinks: source === 'vela' ? parseHostingerLinksFromEvent(event) : []
+            }));
+
+        const mappedMeetings = mapCalendarEvents(res.items, 'vela');
         mappedMeetings.sort((a, b) => new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime());
-        
+
         setMeetings(mappedMeetings);
         setStatus(prev => ({ ...prev, calendar: true }));
+
+        if (calId !== 'primary') {
+          try {
+            const primaryRes = await workspaceAPI.calendar.listEvents(accessToken, {
+              timeMin: thirtyDaysAgo.toISOString()
+            }, 'primary');
+            if (primaryRes.items) {
+              const velaIds = new Set(mappedMeetings.map(m => m.id));
+              const mappedPrimary = mapCalendarEvents(primaryRes.items, 'google')
+                .filter(ev => !velaIds.has(ev.id));
+              setPrimaryCalendarEvents(mappedPrimary);
+            }
+          } catch {
+            // Non-blocking: primary calendar lookup is optional for availability visibility
+          }
+        } else {
+          setPrimaryCalendarEvents([]);
+        }
       }
     } catch (e: any) {
       if (e.message?.includes('401')) {
@@ -1781,6 +1801,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           date: new Date(res.start.dateTime || res.start.date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }),
           time: new Date(res.start.dateTime || res.start.date).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
           rawDate: res.start.dateTime || res.start.date,
+          rawEndDate: res.end?.dateTime || res.end?.date || endDateTime,
+          calendarSource: 'vela',
           type: 'Check-in',
           link: res.hangoutLink,
           hostingerLinks: cleanLinks
@@ -1838,6 +1860,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             date: new Date(res.start.dateTime || res.start.date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }),
             time: new Date(res.start.dateTime || res.start.date).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
             rawDate: res.start.dateTime || res.start.date,
+            rawEndDate: res.end?.dateTime || res.end?.date || endDateTime,
             ...(updatedLinks !== undefined ? { hostingerLinks: updatedLinks } : {})
           } : m).sort((a, b) => new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime());
         });
@@ -1936,6 +1959,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       prospects,
       proposals,
       meetings,
+      primaryCalendarEvents,
       activities,
       refreshStatus,
       setToken,

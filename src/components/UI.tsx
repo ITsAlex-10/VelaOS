@@ -104,7 +104,7 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   children: React.ReactNode;
 }
 
@@ -134,6 +134,7 @@ export const Modal: React.FC<ModalProps> = ({
     md: 'max-w-xl',
     lg: 'max-w-2xl',
     xl: 'max-w-3xl',
+    '2xl': 'max-w-4xl',
   };
 
   return createPortal(

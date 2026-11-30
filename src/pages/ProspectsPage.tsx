@@ -39,6 +39,7 @@ import {
 } from '../components/ServicePlatformsSection';
 import { PaidTrafficPlatform, SocialMediaPlatform, WebsiteProjectLinks } from '../types';
 import { HostingerLinksSelector, useAvailableHostingerLinks } from '../components/HostingerPrepSelector';
+import { MeetingCalendarScheduler } from '../components/MeetingCalendarScheduler';
 
 type ProspectStageFilter = 'Por Agendar' | 'Reunião Agendada' | 'Pendente' | 'Falhado';
 
@@ -840,7 +841,7 @@ export const ProspectsPage: React.FC<ProspectsPageProps> = ({
         }} 
         title="Adicionar Prospect Manual"
         subtitle="Preencha via Google Maps ou introduza os dados do prospect"
-        size="lg"
+        size="2xl"
       >
         <form onSubmit={handleAddManualProspect} className="space-y-6">
           <GoogleMapsLinkAutofill
@@ -1059,12 +1060,11 @@ export const ProspectsPage: React.FC<ProspectsPageProps> = ({
                 </button>
               )}
             </div>
-            <Input
+            <MeetingCalendarScheduler
               label="Data e Hora da Reunião"
-              type="datetime-local"
               value={manualMeetingDate}
-              onChange={(e) => setManualMeetingDate(e.target.value)}
-              icon={<Calendar size={15} />}
+              onChange={setManualMeetingDate}
+              allowClear
             />
             {manualMeetingDate && (
               <div className="space-y-3">
@@ -1368,7 +1368,7 @@ export const ProspectsPage: React.FC<ProspectsPageProps> = ({
         onClose={() => setProspectToSchedule(null)}
         title="Agendar Reunião · Passar a Reunião Agendada"
         subtitle={prospectToSchedule?.name}
-        size="md"
+        size="2xl"
       >
         {prospectToSchedule && (
           <form onSubmit={handleConfirmScheduleMeeting} className="space-y-5">
@@ -1386,12 +1386,10 @@ export const ProspectsPage: React.FC<ProspectsPageProps> = ({
               </div>
             </div>
 
-            <Input
+            <MeetingCalendarScheduler
               label="Data e Hora da Reunião"
-              type="datetime-local"
               value={scheduleMeetingDate}
-              onChange={(e) => setScheduleMeetingDate(e.target.value)}
-              icon={<Calendar size={15} />}
+              onChange={setScheduleMeetingDate}
               required
             />
 

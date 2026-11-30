@@ -1,11 +1,11 @@
 import React from 'react';
-import { Calendar as CalendarIcon } from 'lucide-react';
 import { Modal, Input, Button } from './UI';
 import { Meeting } from '../types';
 import { useWorkspace } from '../contexts/WorkspaceContext';
 import { useBackgroundAction } from '../contexts/BackgroundActionContext';
 import { HostingerLinksSelector, useAvailableHostingerLinks } from './HostingerPrepSelector';
 import { normalizeWebsiteLinkUrl } from './WebsiteLinksSection';
+import { MeetingCalendarScheduler } from './MeetingCalendarScheduler';
 
 interface EditMeetingModalProps {
   meeting: Meeting | null;
@@ -85,7 +85,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
       onClose={onClose}
       title="Editar Agendamento Workspace"
       subtitle={meeting?.clientName}
-      size="md"
+      size="2xl"
     >
       {meeting && (
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -95,12 +95,11 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
             value={meeting.clientName}
             disabled
           />
-          <Input
+          <MeetingCalendarScheduler
             label="Nova Data e Hora"
-            type="datetime-local"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            icon={<CalendarIcon size={15} />}
+            onChange={setDate}
+            excludeMeetingId={meeting.id}
             required
           />
 

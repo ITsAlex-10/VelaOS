@@ -75,6 +75,8 @@ export interface Meeting {
   date: string;
   time: string;
   rawDate: string; // ISO format for sorting
+  rawEndDate?: string;
+  calendarSource?: 'vela' | 'google';
   type: 'Discovery' | 'Proposal' | 'Check-in' | 'Delivery';
   link?: string;
   hostingerLinks?: MeetingHostingerLink[];
