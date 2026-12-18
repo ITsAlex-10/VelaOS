@@ -12,6 +12,7 @@
         "status": { "type": "string" },
         "serviceType": { "type": "string" },
         "websiteLinks": { "type": "object" },
+        "websiteFormConfig": { "type": "object" },
         "socialMediaPlatforms": { "type": "array" },
         "paidTrafficPlatforms": { "type": "array" },
         "totalValue": { "type": "number" },

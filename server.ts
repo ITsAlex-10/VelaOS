@@ -7,6 +7,7 @@ import axios from "axios";
 import { GoogleGenAI } from "@google/genai";
 import { google } from "googleapis";
 import { handleIncomingMessage } from "./src/lib/whatsapp";
+import { registerFormsRoutes } from "./server/formsModule";
 
 const NICHE_DATA_FILE = path.join(process.cwd(), "data", "niche_folders.json");
 
@@ -72,6 +73,7 @@ async function startServer() {
   const PORT = 3000;
 
   app.use(express.json());
+  registerFormsRoutes(app);
 
   // Resolve a Google Maps Profile URL (short or full) and fetch official business details via Places API (New) + free website email lookup
   app.post("/api/maps/resolve-place", async (req, res) => {

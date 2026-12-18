@@ -113,6 +113,19 @@ export interface WebsiteProjectLinks {
   github?: string;
 }
 
+export interface WebsiteFormConfig {
+  enabled: boolean;
+  formKey: string;
+  formName?: string;
+  recipientEmail: string;
+  emailSubject?: string;
+  allowText: boolean;
+  allowImages: boolean;
+  allowPdfs: boolean;
+  redirectUrl?: string;
+  updatedAt?: string;
+}
+
 export interface Client {
   id: string;
   name: string;
@@ -123,6 +136,7 @@ export interface Client {
   phone?: string;
   serviceType: string;
   websiteLinks?: WebsiteProjectLinks;
+  websiteFormConfig?: WebsiteFormConfig;
   socialMediaPlatforms?: SocialMediaPlatform[];
   paidTrafficPlatforms?: PaidTrafficPlatform[];
   totalValue: number;

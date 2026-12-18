@@ -12,7 +12,9 @@ import {
   Calendar,
   Paperclip,
   X,
-  Repeat
+  Repeat,
+  Link2,
+  Inbox
 } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
 import { useWorkspace } from '../contexts/WorkspaceContext';
@@ -41,7 +43,15 @@ import {
   normalizePaidTrafficPlatforms
 } from '../components/ServicePlatformsSection';
 import { calculateNextBillingDate, formatFrequencyLabel, getTodayISO } from '../lib/billing';
-import { BillingFrequency, CustomIntervalUnit, PaidTrafficPlatform, Payment, RecurringBillingConfig, SocialMediaPlatform, WebsiteProjectLinks } from '../types';
+import { BillingFrequency, CustomIntervalUnit, PaidTrafficPlatform, Payment, RecurringBillingConfig, SocialMediaPlatform, WebsiteFormConfig, WebsiteProjectLinks } from '../types';
+import { WebsiteFormManagerModal } from '../components/WebsiteFormManagerModal';
+import {
+  createDefaultWebsiteFormConfig,
+  fetchFormCountsSummary,
+  FormCountSummary,
+  normalizeWebsiteFormConfig,
+  syncProjectFormsToServer,
+} from '../lib/websiteForms';
 
 export const ProjectsPage: React.FC = () => {
   const { clients, prospects, updateClient, updateProspect, deleteProject, ensureProjectDriveFolders, accessToken } = useWorkspace();
@@ -77,6 +87,14 @@ export const ProjectsPage: React.FC = () => {
   const [newProjectPaidPlatforms, setNewProjectPaidPlatforms] = useState<PaidTrafficPlatform[]>([]);
   const [editingLinksProject, setEditingLinksProject] = useState<any | null>(null);
   const [editingPlatformsProject, setEditingPlatformsProject] = useState<any | null>(null);
+  const [newProjectFormEnabled, setNewProjectFormEnabled] = useState(false);
+  const [newProjectFormRecipientEmail, setNewProjectFormRecipientEmail] = useState('');
+  const [newProjectFormAllowText, setNewProjectFormAllowText] = useState(true);
+  const [newProjectFormAllowImages, setNewProjectFormAllowImages] = useState(true);
+  const [newProjectFormAllowPdfs, setNewProjectFormAllowPdfs] = useState(true);
+  const [managingFormProject, setManagingFormProject] = useState<any | null>(null);
+  const [managingFormTab, setManagingFormTab] = useState<'config' | 'submissions'>('config');
+  const [formCounts, setFormCounts] = useState<Record<string, FormCountSummary>>({});
 
   // Filter and search state like ClientsPage
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,6 +112,25 @@ export const ProjectsPage: React.FC = () => {
     ...activeClients,
     ...finishedClients
   ];
+
+  const refreshFormSummaries = React.useCallback(async () => {
+    try {
+      const counts = await fetchFormCountsSummary();
+      setFormCounts(counts);
+    } catch {
+      // ignore summary fetch failures
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const websiteFormProjects = activeProjects.filter(
+      (p) => isWebsiteGoogleService(p.serviceType) && p.websiteFormConfig?.formKey
+    );
+    if (websiteFormProjects.length === 0) return;
+    syncProjectFormsToServer(websiteFormProjects)
+      .then(() => refreshFormSummaries())
+      .catch(() => {});
+  }, [clients, prospects, refreshFormSummaries]);
   
   const filteredProjects = activeProjects.filter(project => {
     const matchesSearch = 
@@ -175,6 +212,55 @@ export const ProjectsPage: React.FC = () => {
     setNewProjectWebsiteLinks(EMPTY_WEBSITE_LINKS);
     setNewProjectSocialPlatforms([]);
     setNewProjectPaidPlatforms([]);
+    setNewProjectFormEnabled(false);
+    setNewProjectFormRecipientEmail('');
+    setNewProjectFormAllowText(true);
+    setNewProjectFormAllowImages(true);
+    setNewProjectFormAllowPdfs(true);
+  };
+
+  const handleToggleProjectForm = async (project: any) => {
+    if (!isWebsiteGoogleService(project.serviceType)) return;
+    const isProspect = (prospects || []).some((p) => p.id === project.id);
+    const current = project.websiteFormConfig as WebsiteFormConfig | undefined;
+    const nextEnabled = !current?.enabled;
+    const nextConfig = normalizeWebsiteFormConfig(
+      {
+        ...(current || {}),
+        enabled: nextEnabled,
+        updatedAt: new Date().toISOString(),
+      },
+      project.email || ''
+    );
+
+    const updatePayload = {
+      websiteFormConfig: nextConfig,
+      lastInteraction: new Date().toISOString(),
+    };
+
+    runBackgroundAction({
+      title: nextEnabled
+        ? `A ativar formulário web para "${project.name}"...`
+        : `A desativar formulário web para "${project.name}"...`,
+      action: async () => {
+        if (isProspect) {
+          await updateProspect(project.id, updatePayload);
+        } else {
+          await updateClient(project.id, updatePayload);
+        }
+        await syncProjectFormsToServer([
+          {
+            id: project.id,
+            name: project.name,
+            email: project.email,
+            serviceType: project.serviceType,
+            websiteFormConfig: nextConfig,
+          },
+        ]);
+        await refreshFormSummaries();
+      },
+      errorMessage: `Erro ao atualizar formulário web de "${project.name}".`,
+    });
   };
 
   const handleCreateProject = (e: React.FormEvent) => {
@@ -191,9 +277,24 @@ export const ProjectsPage: React.FC = () => {
 
     const entityId = newProjectData.clientId;
     const serviceType = newProjectData.serviceType;
+    const prospect = (prospects || []).find(p => p.id === entityId);
+    const client = (clients || []).find(c => c.id === entityId);
+    const baseEntity = client || prospect;
+    const entityName = baseEntity?.name || 'Projeto';
+
     const capturedWebsiteLinks = isWebsiteGoogleService(serviceType)
       ? buildWebsiteLinksPayload(newProjectWebsiteLinks)
       : undefined;
+    const capturedWebsiteFormConfig =
+      isWebsiteGoogleService(serviceType) && newProjectFormEnabled
+        ? createDefaultWebsiteFormConfig({
+            enabled: true,
+            recipientEmail: newProjectFormRecipientEmail.trim() || baseEntity?.email || '',
+            allowText: newProjectFormAllowText,
+            allowImages: newProjectFormAllowImages,
+            allowPdfs: newProjectFormAllowPdfs,
+          })
+        : undefined;
     const capturedSocialPlatforms = isSocialMediaService(serviceType)
       ? normalizeSocialMediaPlatforms(newProjectSocialPlatforms)
       : undefined;
@@ -208,11 +309,6 @@ export const ProjectsPage: React.FC = () => {
     const targetStatus = hasEndDate ? 'Terminado' : newProjectData.status;
     const capturedLiquidatedDate = liquidatedDate || (hasEndDate ? capturedProjectEndDate : getTodayISO());
     const parsedLiquidatedAmt = Math.max(0, parseFloat(liquidatedAmount) || 0);
-
-    const prospect = (prospects || []).find(p => p.id === entityId);
-    const client = (clients || []).find(c => c.id === entityId);
-    const baseEntity = client || prospect;
-    const entityName = baseEntity?.name || 'Projeto';
 
     const baseVal = parseFloat(proposalValue) || 0;
     const discRaw = hasDiscount ? (parseFloat(discountValue) || 0) : 0;
@@ -474,10 +570,16 @@ export const ProjectsPage: React.FC = () => {
             projectStartDate: capturedProjectStartDate,
             projectEndDate: hasEndDate ? capturedProjectEndDate : null,
             websiteLinks: capturedWebsiteLinks ?? null,
+            websiteFormConfig: capturedWebsiteFormConfig ?? null,
             socialMediaPlatforms: capturedSocialPlatforms ?? null,
             paidTrafficPlatforms: capturedPaidPlatforms ?? null,
             projectRemoved: false
           });
+          if (capturedWebsiteFormConfig) {
+            syncProjectFormsToServer([
+              { id: client.id, name: entityName, email: baseEntity?.email, serviceType, websiteFormConfig: capturedWebsiteFormConfig }
+            ]).catch(() => {});
+          }
         } else {
           const newProject: any = {
             id: Math.random().toString(36).substring(7),
@@ -509,6 +611,7 @@ export const ProjectsPage: React.FC = () => {
             ...(proposalObj ? { proposal: proposalObj } : {}),
             ...(recurringConfig ? { recurringBilling: recurringConfig } : {}),
             ...(capturedWebsiteLinks ? { websiteLinks: capturedWebsiteLinks } : {}),
+            ...(capturedWebsiteFormConfig ? { websiteFormConfig: capturedWebsiteFormConfig } : {}),
             ...(capturedSocialPlatforms ? { socialMediaPlatforms: capturedSocialPlatforms } : {}),
             ...(capturedPaidPlatforms ? { paidTrafficPlatforms: capturedPaidPlatforms } : {}),
             notes: [],
@@ -516,6 +619,11 @@ export const ProjectsPage: React.FC = () => {
             payments: initialPayments
           };
           await firestore.set('clients', newProject.id, newProject);
+          if (capturedWebsiteFormConfig) {
+            syncProjectFormsToServer([
+              { id: newProject.id, name: entityName, email: baseEntity?.email, serviceType, websiteFormConfig: capturedWebsiteFormConfig }
+            ]).catch(() => {});
+          }
 
           // Ensure parent client doc also remembers clientDriveFolderId
           if (clientFolderId && client && !client.clientDriveFolderId) {
@@ -664,7 +772,14 @@ export const ProjectsPage: React.FC = () => {
                   <Select
                     label="Selecionar Entidade"
                     value={newProjectData.clientId}
-                    onChange={e => setNewProjectData({ ...newProjectData, clientId: e.target.value })}
+                    onChange={e => {
+                      const nextId = e.target.value;
+                      setNewProjectData({ ...newProjectData, clientId: nextId });
+                      const matched =
+                        (clients || []).find(c => c.id === nextId) ||
+                        (prospects || []).find(p => p.id === nextId);
+                      setNewProjectFormRecipientEmail(matched?.email || '');
+                    }}
                     required
                   >
                     <option value="" className="bg-zinc-900 text-zinc-500">Selecione um prospect pendente, cliente ativo ou terminado</option>
@@ -723,10 +838,74 @@ export const ProjectsPage: React.FC = () => {
                   </div>
 
                   {isWebsiteGoogleService(newProjectData.serviceType) && (
-                    <WebsiteLinksFields
-                      value={newProjectWebsiteLinks}
-                      onChange={setNewProjectWebsiteLinks}
-                    />
+                    <div className="space-y-3">
+                      <WebsiteLinksFields
+                        value={newProjectWebsiteLinks}
+                        onChange={setNewProjectWebsiteLinks}
+                      />
+                      <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.08] space-y-3">
+                        <label
+                          htmlFor="newProjectFormEnabled"
+                          className="flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div>
+                            <span className="text-xs font-bold text-white block">
+                              Ativar Ligação de Formulário Web
+                            </span>
+                            <span className="text-[11px] text-zinc-500">
+                              Gera um endpoint para ligar o formulário do website ao CRM e reencaminhar para o email do cliente
+                            </span>
+                          </div>
+                          <input
+                            id="newProjectFormEnabled"
+                            type="checkbox"
+                            checked={newProjectFormEnabled}
+                            onChange={(e) => setNewProjectFormEnabled(e.target.checked)}
+                            className="w-4 h-4 rounded border-white/10 bg-white/5 text-vela-red focus:ring-vela-red cursor-pointer shrink-0"
+                          />
+                        </label>
+                        {newProjectFormEnabled && (
+                          <div className="space-y-3 pt-2 border-t border-white/[0.06]">
+                            <Input
+                              label="Email do Cliente (Destinatário)"
+                              type="email"
+                              placeholder="cliente@empresa.pt"
+                              value={newProjectFormRecipientEmail}
+                              onChange={(e) => setNewProjectFormRecipientEmail(e.target.value)}
+                            />
+                            <div className="grid grid-cols-3 gap-2">
+                              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={newProjectFormAllowText}
+                                  onChange={(e) => setNewProjectFormAllowText(e.target.checked)}
+                                  className="w-3.5 h-3.5 rounded border-white/10 bg-white/5 text-vela-red"
+                                />
+                                <span>Texto</span>
+                              </label>
+                              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={newProjectFormAllowImages}
+                                  onChange={(e) => setNewProjectFormAllowImages(e.target.checked)}
+                                  className="w-3.5 h-3.5 rounded border-white/10 bg-white/5 text-vela-red"
+                                />
+                                <span>Imagens</span>
+                              </label>
+                              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={newProjectFormAllowPdfs}
+                                  onChange={(e) => setNewProjectFormAllowPdfs(e.target.checked)}
+                                  className="w-3.5 h-3.5 rounded border-white/10 bg-white/5 text-vela-red"
+                                />
+                                <span>PDFs</span>
+                              </label>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   )}
                   {hasServicePlatforms(newProjectData.serviceType) && (
                     <ServicePlatformsFields
@@ -1155,12 +1334,103 @@ export const ProjectsPage: React.FC = () => {
                                 {(client as any).projectEndDate ? ` · Fim: ${new Date(`${(client as any).projectEndDate}T00:00:00`).toLocaleDateString('pt-PT')}` : ''}
                               </p>
                               {isWebsiteGoogleService(client.serviceType) && (
-                                <div className="mt-2.5">
+                                <div className="mt-2.5 space-y-2">
                                   <WebsiteLinkButtons
                                     variant="compact"
                                     links={(client as any).websiteLinks}
                                     onEdit={() => setEditingLinksProject(client)}
                                   />
+                                  <div
+                                    className="flex flex-wrap items-center gap-1.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={Boolean((client as any).websiteFormConfig?.enabled)}
+                                      onClick={() => handleToggleProjectForm(client)}
+                                      title={
+                                        (client as any).websiteFormConfig?.enabled
+                                          ? 'Desativar ligação de formulário web neste projeto'
+                                          : 'Ativar ligação de formulário web e reencaminhamento por email'
+                                      }
+                                      className={cn(
+                                        'inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0',
+                                        (client as any).websiteFormConfig?.enabled
+                                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/15'
+                                          : 'bg-white/[0.015] border-white/[0.06] text-zinc-500 hover:text-zinc-200 hover:border-white/15 hover:bg-white/[0.03]'
+                                      )}
+                                    >
+                                      <span
+                                        className={cn(
+                                          'w-6 h-3.5 rounded-full relative transition-colors inline-flex items-center px-0.5 shrink-0',
+                                          (client as any).websiteFormConfig?.enabled
+                                            ? 'bg-emerald-500/80'
+                                            : 'bg-zinc-700'
+                                        )}
+                                      >
+                                        <span
+                                          className={cn(
+                                            'w-2.5 h-2.5 rounded-full bg-white transition-transform',
+                                            (client as any).websiteFormConfig?.enabled
+                                              ? 'translate-x-2.5'
+                                              : 'translate-x-0'
+                                          )}
+                                        />
+                                      </span>
+                                      <span>
+                                        {(client as any).websiteFormConfig?.enabled
+                                          ? 'Formulário Web: Ativo'
+                                          : 'Formulário Web: Desativado'}
+                                      </span>
+                                    </button>
+
+                                    {(client as any).websiteFormConfig?.enabled && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setManagingFormTab('config');
+                                            setManagingFormProject(client);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-500/25 bg-sky-500/[0.07] hover:bg-sky-500/[0.14] hover:border-sky-400/45 text-[11px] font-semibold text-sky-200 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+                                        >
+                                          <Link2 size={12} className="text-sky-400 shrink-0" />
+                                          <span>Endpoint &amp; Email</span>
+                                        </button>
+
+                                        {(() => {
+                                          const fKey = (client as any).websiteFormConfig?.formKey;
+                                          const stats = fKey ? formCounts[fKey] : undefined;
+                                          const total = stats?.total || 0;
+                                          const unread = stats?.unread || 0;
+                                          return (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setManagingFormTab('submissions');
+                                                setManagingFormProject(client);
+                                              }}
+                                              className={cn(
+                                                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 tabular-nums',
+                                                unread > 0
+                                                  ? 'border-vela-red/35 bg-vela-red/10 text-white hover:bg-vela-red/20'
+                                                  : 'border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07]'
+                                              )}
+                                            >
+                                              <Inbox size={12} className={unread > 0 ? 'text-vela-red shrink-0' : 'text-zinc-400 shrink-0'} />
+                                              <span>Submissões ({total})</span>
+                                              {unread > 0 && (
+                                                <span className="px-1.5 py-0.2 rounded bg-vela-red text-white text-[10px] font-bold">
+                                                  {unread}
+                                                </span>
+                                              )}
+                                            </button>
+                                          );
+                                        })()}
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
                               )}
                               {hasServicePlatforms(client.serviceType) && (
@@ -1289,6 +1559,44 @@ export const ProjectsPage: React.FC = () => {
                     },
                     errorMessage: `Erro ao guardar plataformas de "${targetName}".`
                   });
+                }}
+              />
+            )}
+            {managingFormProject && (
+              <WebsiteFormManagerModal
+                isOpen={!!managingFormProject}
+                onClose={() => setManagingFormProject(null)}
+                projectName={managingFormProject.name || 'Projeto'}
+                defaultRecipientEmail={managingFormProject.email || ''}
+                initialConfig={managingFormProject.websiteFormConfig}
+                initialTab={managingFormTab}
+                onSubmissionsChanged={refreshFormSummaries}
+                onSaveConfig={async (nextConfig) => {
+                  const targetId = managingFormProject.id;
+                  const targetName = managingFormProject.name || 'Projeto';
+                  const isProspect = (prospects || []).some((p) => p.id === targetId);
+                  const updateData = {
+                    websiteFormConfig: nextConfig,
+                    lastInteraction: new Date().toISOString()
+                  };
+                  if (isProspect) {
+                    await updateProspect(targetId, updateData);
+                  } else {
+                    await updateClient(targetId, updateData);
+                  }
+                  await syncProjectFormsToServer([
+                    {
+                      id: targetId,
+                      name: targetName,
+                      email: managingFormProject.email,
+                      serviceType: managingFormProject.serviceType,
+                      websiteFormConfig: nextConfig,
+                    },
+                  ]);
+                  setManagingFormProject((prev: any) =>
+                    prev && prev.id === targetId ? { ...prev, websiteFormConfig: nextConfig } : prev
+                  );
+                  await refreshFormSummaries();
                 }}
               />
             )}

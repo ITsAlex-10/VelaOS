@@ -1218,6 +1218,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         payments: [],
         recurringBilling: null,
         websiteLinks: null,
+        websiteFormConfig: null,
         socialMediaPlatforms: null,
         paidTrafficPlatforms: null,
         associatedMeetingId: '',
@@ -1289,6 +1290,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           associatedMeetingIds: promoted.associatedMeetingIds || [],
           recurringBilling: promoted.recurringBilling || undefined,
           websiteLinks: promoted.websiteLinks || undefined,
+          websiteFormConfig: promoted.websiteFormConfig || undefined,
           socialMediaPlatforms: promoted.socialMediaPlatforms || undefined,
           paidTrafficPlatforms: promoted.paidTrafficPlatforms || undefined,
           projectRemoved: false,
@@ -1301,6 +1303,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             proposal: promoted.proposal ?? null,
             recurringBilling: promoted.recurringBilling ?? null,
             websiteLinks: promoted.websiteLinks ?? null,
+            websiteFormConfig: promoted.websiteFormConfig ?? null,
             socialMediaPlatforms: promoted.socialMediaPlatforms ?? null,
             paidTrafficPlatforms: promoted.paidTrafficPlatforms ?? null
           });
@@ -1332,6 +1335,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           associatedMeetingIds: [],
           recurringBilling: null,
           websiteLinks: null,
+          websiteFormConfig: null,
           socialMediaPlatforms: null,
           paidTrafficPlatforms: null,
           projectRemoved: true,
@@ -1349,6 +1353,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               proposal: undefined,
               recurringBilling: undefined,
               websiteLinks: undefined,
+              websiteFormConfig: undefined,
               socialMediaPlatforms: undefined,
               paidTrafficPlatforms: undefined
             }
@@ -1592,6 +1597,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         : {}),
       ...(partialData?.websiteLinks || prospect.websiteLinks
         ? { websiteLinks: partialData?.websiteLinks || prospect.websiteLinks }
+        : {}),
+      ...(partialData?.websiteFormConfig || prospect.websiteFormConfig
+        ? { websiteFormConfig: partialData?.websiteFormConfig || prospect.websiteFormConfig }
         : {}),
       ...(partialData?.socialMediaPlatforms || prospect.socialMediaPlatforms
         ? { socialMediaPlatforms: partialData?.socialMediaPlatforms || prospect.socialMediaPlatforms }
