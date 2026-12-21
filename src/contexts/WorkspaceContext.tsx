@@ -4,6 +4,7 @@ import { workspaceAPI, backendAPI, setWorkspaceUnauthorizedHandler } from '../li
 import { Client, Proposal, Meeting, MeetingHostingerLink, Activity, Payment } from '../types';
 import { calculateNextBillingDate, formatFrequencyLabel, getTodayISO } from '../lib/billing';
 import { buildMeetingEventMetadata, parseHostingerLinksFromEvent } from '../lib/meetingHostingerLinks';
+import { syncProjectFormsToServer } from '../lib/websiteForms';
 
 export interface EnsureProjectFoldersInput {
   clientId?: string;
@@ -117,6 +118,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const folderLocksRef = useRef<Map<string, Promise<any>>>(new Map());
   const clientsRef = useRef<Client[]>([]);
   const prospectsRef = useRef<any[]>([]);
+  const lastSyncedFormsHashRef = useRef<string>('');
 
   useEffect(() => {
     clientsRef.current = clients;
@@ -1637,6 +1639,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       syncProspectsToSheets();
     }
   }, [prospects, accessToken]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      lastSyncedFormsHashRef.current = '';
+      return;
+    }
+    const formProjects = [...clients, ...prospects].filter(
+      (p: any) => p?.websiteFormConfig?.formKey
+    );
+    if (formProjects.length === 0) return;
+
+    const hash = JSON.stringify(
+      formProjects.map((p: any) => ({
+        id: p.id,
+        email: p.email || '',
+        serviceType: p.serviceType || '',
+        cfg: p.websiteFormConfig,
+      }))
+    );
+    if (hash === lastSyncedFormsHashRef.current) return;
+
+    syncProjectFormsToServer(formProjects)
+      .then(() => {
+        lastSyncedFormsHashRef.current = hash;
+      })
+      .catch(() => {
+        // will retry on next state update or Projects page visit
+      });
+  }, [currentUser, clients, prospects]);
   
   const uploadFile = async (clientId: string, folderId: string, file: File) => {
     const token = accessTokenRef.current;

@@ -264,6 +264,19 @@ export const WebsiteFormManagerModal: React.FC<WebsiteFormManagerModalProps> = (
           s.id === submissionId ? { ...s, emailForwarding: forwarding } : s
         )
       );
+      if (forwarding.status === "not_configured") {
+        setSubmissionsError(
+          "O servidor SMTP ainda não está configurado nas variáveis de ambiente (SMTP_HOST, SMTP_USER, SMTP_PASS) do servidor onde o CRM está publicado."
+        );
+      } else if (forwarding.status === "no_recipient") {
+        setSubmissionsError(
+          "Defina primeiro o email do cliente destinatário no separador Endpoint & Email."
+        );
+      } else if (forwarding.status === "failed") {
+        setSubmissionsError(
+          `Falha no envio SMTP: ${forwarding.error || "verifique as credenciais e a porta SMTP."}`
+        );
+      }
     } catch (err: any) {
       setSubmissionsError(err?.message || "Erro ao reenviar email.");
     } finally {
@@ -424,6 +437,15 @@ export const WebsiteFormManagerModal: React.FC<WebsiteFormManagerModalProps> = (
               <p className="text-[11px] text-zinc-500">
                 Ligue o formulário do site do cliente a este URL (<span className="font-mono text-zinc-400">method=&quot;POST&quot;</span> com suporte para <span className="font-mono text-zinc-400">multipart/form-data</span> e JSON). Tudo o que for preenchido será guardado aqui e reencaminhado para o email do cliente.
               </p>
+              {typeof window !== "undefined" &&
+                window.location.hostname.startsWith("ais-dev-") && (
+                  <div className="mt-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5 text-[11px] text-amber-200 leading-relaxed">
+                    <AlertCircle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Está a visualizar a app no endereço privado de desenvolvimento (<span className="font-mono">ais-dev-*</span>), que bloqueia pedidos de sites externos. Publique esta aplicação e abra o CRM pelo URL público final para copiar o Endpoint público.
+                    </span>
+                  </div>
+                )}
             </div>
 
             {/* Client Recipient Email & Forwarding Config */}

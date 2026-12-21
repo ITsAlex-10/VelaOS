@@ -339,10 +339,10 @@ const uploadMiddleware = multer({
 
 function applyPublicFormCors(res: Response): void {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Accept, X-Requested-With"
+    "Content-Type, Accept, X-Requested-With, Origin, Cache-Control"
   );
   res.setHeader("Access-Control-Max-Age", "86400");
 }
@@ -351,11 +351,21 @@ function wantsJsonResponse(req: Request): boolean {
   const accept = String(req.headers.accept || "").toLowerCase();
   const contentType = String(req.headers["content-type"] || "").toLowerCase();
   const xrw = String(req.headers["x-requested-with"] || "").toLowerCase();
-  return (
+  const secFetchMode = String(req.headers["sec-fetch-mode"] || "").toLowerCase();
+  if (
     accept.includes("application/json") ||
     contentType.includes("application/json") ||
-    xrw === "xmlhttprequest"
-  );
+    xrw === "xmlhttprequest" ||
+    secFetchMode === "cors"
+  ) {
+    return true;
+  }
+  // Classic HTML <form> navigation explicitly requests text/html without CORS fetch mode
+  if (accept.includes("text/html") && secFetchMode !== "cors") {
+    return false;
+  }
+  // Default to JSON for fetch()/API callers that send Accept: */* or omit Accept
+  return true;
 }
 
 const SINGLE_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -569,10 +579,33 @@ async function forwardSubmissionByEmail(
 export function registerFormsRoutes(app: Express): void {
   ensureStorageDirs();
 
-  // CORS preflight for external website Formspree submissions
+  // CORS preflight for external website submissions
   app.options("/api/f/:formKey", (_req, res) => {
     applyPublicFormCors(res);
     res.status(204).end();
+  });
+
+  // Public health/status check for external website endpoint
+  app.get("/api/f/:formKey", (req, res) => {
+    applyPublicFormCors(res);
+    const formKey = String(req.params.formKey || "").trim();
+    if (!FORM_KEY_REGEX.test(formKey)) {
+      return res.status(404).json({ ok: false, error: "Formulário inválido." });
+    }
+    const registry = readRegistry();
+    const formConfig = registry[formKey];
+    if (!formConfig || !formConfig.enabled || !isWebsiteGoogleService(formConfig.serviceType)) {
+      return res.status(404).json({
+        ok: false,
+        error: "Este formulário não está ativo ou ainda não foi sincronizado neste servidor.",
+      });
+    }
+    return res.json({
+      ok: true,
+      active: true,
+      method: "POST",
+      message: "Endpoint público ativo. Envie submissões via POST.",
+    });
   });
 
   // Public Formspree-style submission endpoint (accepts multipart/form-data, urlencoded, and json)
@@ -770,6 +803,7 @@ export function registerFormsRoutes(app: Express): void {
           ok: true,
           id: submission.id,
           emailForwarded: submission.emailForwarding?.status === "sent",
+          emailStatus: submission.emailForwarding?.status || "unknown",
           message: "Submissão recebida com sucesso.",
         });
       }
